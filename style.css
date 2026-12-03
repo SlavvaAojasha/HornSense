@@ -90,7 +90,7 @@
 
 /* Readable notices, including Streamlit's inner notification surface.
    Match the local HornSense palette even if the host UI uses a dark theme. */
-:root{--hs-notice-bg:#e8f2fb;--hs-notice-ink:#173650;--hs-notice-edge:#8daac2;--hs-switch-off:#344e65;--hs-switch-on:#246ba5;--hs-switch-knob:#ffffff}
+:root{--hs-notice-bg:#e8f2fb;--hs-notice-ink:#173650;--hs-notice-edge:#8daac2;--hs-switch-off:#263d52;--hs-switch-on:#2f6596;--hs-switch-knob:#ffffff}
 .stApp [data-testid="stAlert"],
 .stApp [data-testid="stAlert"] > div,
 .stApp [data-testid="stAlertContainer"],
