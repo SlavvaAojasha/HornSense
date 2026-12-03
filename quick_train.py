@@ -51,11 +51,22 @@ def select_subset(meta):
     required={'slice_file_name','fsID','start','end','fold','classID','class'}
     if not required.issubset(meta.columns):
         raise ValueError('Metadata UrbanSound8K tidak lengkap.')
-    meta=meta[meta.classID.isin(CLASSES)].copy()
+    meta=meta.copy()
+    # Exclude source recordings spanning multiple original folds. Do not
+    # move clips between folds or allow source-level train/test leakage.
+    for col in ('fsID', 'fold', 'classID'):
+        meta[col]=pd.to_numeric(meta[col],errors='raise')
+        if meta[col].isna().any() or (meta[col] % 1 != 0).any():
+            raise ValueError(f'Metadata {col} tidak valid.')
+        meta[col]=meta[col].astype(int)
+    if not meta.fold.between(1,10).all():
+        raise ValueError('Nomor fold metadata tidak valid.')
+    counts=meta.groupby('fsID').fold.nunique()
+    conflicted=counts[counts>1].index
+    meta=meta.loc[~meta.fsID.isin(conflicted) & meta.classID.isin(CLASSES)].copy()
     if not (meta.classID.map(CLASSES)==meta['class']).all():
         raise ValueError('Label metadata tidak sesuai.')
-    if meta.groupby('fsID').fold.nunique().max()>1:
-        raise ValueError('Sumber rekaman muncul pada beberapa fold.')
+    meta=meta.drop_duplicates('slice_file_name')
     selected=[]
     for fold in range(1,11):
         for cid in CLASSES:
@@ -66,13 +77,18 @@ def select_subset(meta):
             if len(g)<count:
                 raise ValueError(f'Fold {fold}, kelas {cid}: jumlah klip tidak mencukupi.')
             selected.append(g.iloc[:count])
-    return pd.concat(selected).sort_values(['fold','classID','slice_file_name']).reset_index(drop=True)
+    subset=pd.concat(selected).sort_values(['fold','classID','slice_file_name']).reset_index(drop=True)
+    if len(subset)!=90 or subset.slice_file_name.nunique()!=90 or (subset.groupby('fsID').fold.nunique()>1).any():
+        raise ValueError('Subset tidak memenuhi syarat jumlah klip atau pemisahan sumber rekaman.')
+    return subset
 
 
 def train_online(progress=lambda p,t:None):
     """Return portable model, out-of-fold CSV data, and the exact sample manifest."""
     progress(0.01,'Mengunduh metadata UrbanSound8K...')
-    subset=select_subset(pd.read_csv(io.BytesIO(fetch(META))))
+    metadata=pd.read_csv(io.BytesIO(fetch(META)))
+    progress(0.03,'Memilih subset dan menyaring sumber lintas fold...')
+    subset=select_subset(metadata)
     with tempfile.TemporaryDirectory(prefix='hornsense_') as tmp:
         root=Path(tmp)
         (root/'metadata').mkdir()
