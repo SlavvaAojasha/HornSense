@@ -126,3 +126,22 @@
 .st-key-theme_dark [data-baseweb="checkbox"] > div:first-of-type {background:var(--hs-switch-off)!important;box-shadow:none!important;border-color:transparent!important}
 .st-key-theme_dark [data-baseweb="checkbox"]:has(input:checked) > div:first-of-type {background:var(--hs-switch-on)!important}
 .st-key-theme_dark [data-baseweb="checkbox"] > div:first-of-type > div {background:var(--hs-switch-knob)!important;box-shadow:none!important}
+/* Evaluation metric contrast fix */
+[data-testid="stMetricDelta"] {
+    background: #25445c !important;
+    color: #e4f4ff !important;
+    border: 1px solid #52738e !important;
+    border-radius: 6px !important;
+    padding: 4px 10px !important;
+}
+
+[data-testid="stMetricDelta"] * {
+    color: #e4f4ff !important;
+    -webkit-text-fill-color: #e4f4ff !important;
+    font-weight: 500 !important;
+}
+
+/* Remove unnecessary directional arrow */
+[data-testid="stMetricDelta"] svg {
+    display: none !important;
+}
