@@ -4,6 +4,7 @@ import soundfile as sf
 import html
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from quick_train import train_online, DATASET
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -172,14 +173,16 @@ def prediction_panel(data):
         lcd('KLAKSON TERDETEKSI' if detected else 'KLAKSON TIDAK TERDETEKSI',f'Skor klakson {score:.1%}  |  Threshold {st.session_state.threshold:.2f}','alert' if detected else 'clear',score)
         st.caption('Skor maksimum segmen, bukan probabilitas terkalibrasi.')
         if st.button('Simpan hasil pengujian',type='primary',use_container_width=True):
-            st.session_state.history.append(dict(waktu=datetime.now(ZoneInfo("Asia/Jakarta")).strftime("%d/%m/%Y %H:%M:%S WIB"),file=st.session_state.filename,durasi_s=len(y)/SR,sampling_asli=original,label_aktual=st.session_state.actual,skor=score,threshold=st.session_state.threshold,status='Klakson' if detected else 'Nonklakson')); st.success('Hasil tersimpan.')
+            st.session_state.history.append(dict(waktu=datetime.now(ZoneInfo("Asia/Jakarta")).strftime("%d/%m/%Y %H:%M:%S WIB"),file=st.session_state.filename,durasi_s=len(y)/SR,sampling_asli=original,label_aktual=st.session_state.actual,skor=score,threshold=st.session_state.threshold,status='Klakson' if detected else 'Nonklakson',model_source=st.session_state.get('model_source','Model unggahan / lokal'))); st.success('Hasil tersimpan.')
     except Exception as e: st.error(f'Prediksi gagal: {e}')
 
 
 def report_bytes():
     out=io.BytesIO()
     with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
-        z.writestr('histori.csv',pd.DataFrame(st.session_state.history,columns=['waktu','file','durasi_s','sampling_asli','label_aktual','skor','threshold','status']).to_csv(index=False))
+        z.writestr('histori.csv',pd.DataFrame(st.session_state.history,columns=['waktu','file','durasi_s','sampling_asli','label_aktual','skor','threshold','status','model_source']).to_csv(index=False))
+        if st.session_state.get('subset_manifest') is not None:
+            z.writestr('metadata_subset.csv',st.session_state.subset_manifest.to_csv(index=False))
         ev=st.session_state.evaluation; th=st.session_state.threshold
         if ev is not None:
             pred=(ev.probability>=th).astype(int)
@@ -245,12 +248,37 @@ if page == 'Deteksi Audio':
         st.markdown('**MFCC + Logistic Regression + threshold.** Audio mono 16 kHz, segmen 1 detik, overlap 50%, 13 koefisien MFCC dengan mean dan standar deviasi (26 fitur). StandardScaler diterapkan sebelum Logistic Regression. Skor klip adalah maksimum skor segmen. Label segmen diwariskan dari klip. Prototipe indikatif berbasis web, bukan firmware atau sertifikasi alat keselamatan.')
 elif page == 'Latih Model':
     intro('Persiapkan model','Unggah model yang sudah dilatih, atau latih model baru dari dataset UrbanSound8K.')
-    if st.session_state.pop('trained_notice',False): st.success('Model berhasil dilatih dan disimpan. Kamu bisa langsung mendeteksi audio.')
+    if st.session_state.pop('trained_notice',False): st.success('Model berhasil dilatih dan aktif untuk sesi ini. Unduh model dan evaluasi di bagian bawah halaman.')
     if ready:
         with st.container(border=True,key='module_ready'):
             a,b=st.columns([2,1])
             with a: st.success('Model siap digunakan. Pelatihan ulang bersifat opsional.')
             with b: st.button('Mulai deteksi audio',type='primary',use_container_width=True,on_click=go,args=('Deteksi Audio',))
+    with st.container(border=True,key='module_online'):
+        panel('Latih otomatis dari UrbanSound8K','ONLINE')
+        st.write('Unduh subset suara nyata dan latih model langsung di website. Tidak perlu VS Code atau mengunduh dataset lengkap.')
+        a,b,c=st.columns(3)
+        a.markdown('**90 klip audio**  \n30 klakson, 60 nonklakson')
+        b.markdown('**7 kelas sumber**  \nKlasifikasi biner')
+        c.markdown('**10 fold asli**  \nEvaluasi out-of-fold')
+        st.caption('Subset tetap dipilih dari metadata UrbanSound8K; bukan dataset lengkap. Unduhan dilakukan oleh server dan membutuhkan akses ke mirror Hugging Face.')
+        if st.button('Download dataset & latih model',type='primary',use_container_width=True,key='online_train'):
+            bar=st.progress(0,text='Menyiapkan pelatihan...')
+            try:
+                model,ev,manifest=train_online(lambda p,t:bar.progress(min(float(p),1.),text=t))
+                st.session_state.model=model
+                st.session_state.evaluation=ev
+                st.session_state.subset_manifest=manifest
+                st.session_state.model_source=DATASET
+                st.session_state.threshold=.5
+                st.session_state.pop('threshold_widget',None)
+                st.session_state.trained_notice=True
+                st.rerun()
+            except Exception as e:
+                st.error(f'Pelatihan online gagal: {e}. Coba lagi atau gunakan unggahan model JSON. Model sebelumnya tidak diubah.')
+        if st.session_state.get('subset_manifest') is not None:
+            st.success('Model subset UrbanSound8K aktif. Buka Evaluasi untuk melihat hasil aktual.')
+            st.download_button('Unduh metadata subset CSV',st.session_state.subset_manifest.to_csv(index=False),'metadata_subset.csv','text/csv',use_container_width=True)
     with st.container(border=True,key='module_import'):
         panel('Unggah model siap pakai','JSON')
         st.write('Tidak perlu memasukkan file ke repository. Pilih model.json hasil pelatihan HornSense; evaluasi.csv bersifat opsional.')
@@ -266,7 +294,7 @@ elif page == 'Latih Model':
                     if not {'fold','actual','probability'}.issubset(ev.columns) or ev.empty: raise ValueError('CSV evaluasi tidak memiliki kolom yang diperlukan.')
                     for k in ('fold','actual','probability'): ev[k]=pd.to_numeric(ev[k],errors='raise')
                     if not ev.fold.isin(range(1,11)).all() or not ev.actual.isin([0,1]).all() or not ev.probability.between(0,1).all(): raise ValueError('Nilai CSV evaluasi tidak valid.')
-                st.session_state.model=imported; st.session_state.evaluation=ev
+                st.session_state.model=imported; st.session_state.evaluation=ev; st.session_state.subset_manifest=None; st.session_state.model_source="Model unggahan: "+incoming.name
                 st.session_state.import_notice=True; st.rerun()
             except Exception as e: st.error(f'File tidak dapat digunakan: {e}')
         if st.session_state.pop('import_notice',False): st.success('Model berhasil dimuat. Buka Deteksi Audio untuk menggunakannya.')
@@ -275,7 +303,7 @@ elif page == 'Latih Model':
             st.write('Konversikan model lama yang kamu buat sendiri di komputer lokal. File joblib tidak dimuat dari unggahan publik karena dapat menjalankan kode Python.')
             st.code('python convert_model.py model.joblib model.json',language='bash')
             st.write('Setelah itu, unggah model.json di atas.')
-    st.markdown('### Atau latih model baru')
+    st.markdown('### Pelatihan dari folder lokal (opsional)')
     a,b=st.columns([1.4,1],gap='medium')
     with a:
         with st.container(border=True,key='module_training'):
@@ -294,7 +322,7 @@ elif page == 'Latih Model':
             if st.button('Mulai pelatihan',type='primary',use_container_width=True,disabled=not valid):
                 bar=st.progress(0,text='Memulai ekstraksi fitur')
                 try:
-                    model,ev=train(path,lambda p,t:bar.progress(min(p,1.),text=t)); MODEL.write_bytes(dump_model(model)); ev.to_csv(EVAL,index=False); st.session_state.model=model; st.session_state.evaluation=ev; st.session_state.trained_notice=True; st.rerun()
+                    model,ev=train(path,lambda p,t:bar.progress(min(p,1.),text=t)); MODEL.write_bytes(dump_model(model)); ev.to_csv(EVAL,index=False); st.session_state.model=model; st.session_state.evaluation=ev; st.session_state.subset_manifest=None; st.session_state.model_source="Dataset folder lokal"; st.session_state.trained_notice=True; st.rerun()
                 except Exception as e: st.error(f'Pelatihan gagal: {e}')
     with b:
         with st.container(border=True,key='module_guide'):
@@ -316,6 +344,7 @@ elif page=='Evaluasi':
         st.info('Belum ada hasil evaluasi. Latih model terlebih dahulu.')
         st.button('Latih model',type='primary',on_click=go,args=('Latih Model',))
     else:
+        st.caption(f'{len(ev)} klip evaluasi · {ev.fold.nunique()} fold · '+str(ev.dataset.iloc[0] if 'dataset' in ev and ev.dataset.nunique()==1 else st.session_state.get('model_source','Model unggahan / lokal')))
         threshold_control(); threshold=st.session_state.threshold; m=metrics(ev,threshold); pred=(ev.probability>=threshold).astype(int)
         for col,k in zip(st.columns(4),['accuracy','precision','recall','f1']): col.metric(k.upper(),f'{m[k].mean():.1%}',f'SD {m[k].std(ddof=0):.1%}',delta_color='off')
         a,b=st.columns([1,1.3]); cm=confusion_matrix(ev.actual,pred,labels=[0,1])
