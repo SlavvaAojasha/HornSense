@@ -1,0 +1,8 @@
+:root{color-scheme:dark;--hs-bg:#101c29;--hs-text:#e8f0fa;--hs-muted:#b8cadb;--hs-field:#142637;--hs-field-border:#607b94;--hs-panel-top:#24394d;--hs-panel-bottom:#192c3f;--hs-title:#e9f3fc;--hs-title-top:#42617e;--hs-title-bottom:#2b475f;--hs-button-top:#405e78;--hs-button-bottom:#2a4055;--hs-button-text:#f2f7fc;--hs-alert:#18354d;--hs-alert-text:#d9edff;--hs-code:#112233;--hs-accent:#88c9ff;--hs-focus:#a3d6ff;--hs-disabled:#a9bdcf;--hs-line:#486279;--hs-nav:#30475e;--hs-link:#a5d8ff}
+.stApp{background:radial-gradient(ellipse at 65% 0,#253d54,#17293c 45%,#101b29 100%)}
+.brand-shell{background:linear-gradient(#8099b1,#354c63 30%,#668299 46%,#283c50 50%,#56718b 82%,#334b63);border-color:#68819a;box-shadow:0 2px 8px #0007}
+[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stVerticalBlock"][class*="st-key-module_"]{box-shadow:0 2px 5px #0004}
+[data-testid="stAudio"]{background:#293e54;border-color:var(--hs-field-border)}
+[data-testid="stFileUploaderFile"] button,[data-testid="stFileUploaderFile"] svg{color:var(--hs-text)!important}
+
+:root{--hs-notice-bg:#203b53;--hs-notice-ink:#edf5fc;--hs-notice-edge:#607b94;--hs-switch-off:#62788b;--hs-switch-on:#3e91cb;--hs-switch-knob:#ffffff}
