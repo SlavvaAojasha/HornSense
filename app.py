@@ -3,6 +3,7 @@ import zipfile
 import soundfile as sf
 import html
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -171,7 +172,7 @@ def prediction_panel(data):
         lcd('KLAKSON TERDETEKSI' if detected else 'KLAKSON TIDAK TERDETEKSI',f'Skor klakson {score:.1%}  |  Threshold {st.session_state.threshold:.2f}','alert' if detected else 'clear',score)
         st.caption('Skor maksimum segmen, bukan probabilitas terkalibrasi.')
         if st.button('Simpan hasil pengujian',type='primary',use_container_width=True):
-            st.session_state.history.append(dict(waktu=datetime.now().isoformat(timespec='seconds'),file=st.session_state.filename,durasi_s=len(y)/SR,sampling_asli=original,label_aktual=st.session_state.actual,skor=score,threshold=st.session_state.threshold,status='Klakson' if detected else 'Nonklakson')); st.success('Hasil tersimpan.')
+            st.session_state.history.append(dict(waktu=datetime.now(ZoneInfo("Asia/Jakarta")).strftime("%d/%m/%Y %H:%M:%S WIB"),file=st.session_state.filename,durasi_s=len(y)/SR,sampling_asli=original,label_aktual=st.session_state.actual,skor=score,threshold=st.session_state.threshold,status='Klakson' if detected else 'Nonklakson')); st.success('Hasil tersimpan.')
     except Exception as e: st.error(f'Prediksi gagal: {e}')
 
 
